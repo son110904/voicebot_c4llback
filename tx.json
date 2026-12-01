@@ -1,0 +1,17 @@
+{
+  "case_id": "CASE-LAN-001",
+  "name": "Nguyễn Văn Test",
+  "cccd": "031205009876",
+  "gender": "Anh",
+  "phone_number": "1001",
+  "phone_sms": "1001",
+  "card_id": "CARD_9876",
+  "card_masked_number": "356780******9876",
+  "tx_type": "POS",
+  "tx_time": "2026-12-01T09:58:00+07:00",
+  "amount": 3500000,
+  "currency": "VND",
+  "merchant_id": "MID002",
+  "merchant_name": "Tiki",
+  "merchant_nation": "VN"
+}
