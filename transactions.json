@@ -1,0 +1,26 @@
+[
+  {
+    "case_id": "CASE-F-001", "fraud_score": 0.92,
+    "name": "Nguyễn Văn A", "cccd": "031205009876", "gender": "Anh",
+    "phone_number": "1001", "phone_sms": "1001",
+    "card_id": "CARD_9876", "card_masked_number": "356780******9876",
+    "tx_type": "POS", "tx_time": "2026-12-01T03:12:00+07:00", "amount": 28000000, "currency": "VND",
+    "merchant_id": "MID900", "merchant_name": "Unknown Foreign", "merchant_nation": "US"
+  },
+  {
+    "case_id": "CASE-F-002", "fraud_score": 0.71,
+    "name": "Trần Thị B", "cccd": "012345678901", "gender": "Chị",
+    "phone_number": "1001", "phone_sms": "1001",
+    "card_id": "CARD_1122", "card_masked_number": "411111******1122",
+    "tx_type": "POS", "tx_time": "2026-12-01T02:40:00+07:00", "amount": 15000000, "currency": "VND",
+    "merchant_id": "MID777", "merchant_name": "Crypto Shop", "merchant_nation": "SG"
+  },
+  {
+    "case_id": "CASE-N-003", "fraud_score": 0.12,
+    "name": "Lê Văn C", "cccd": "055667788990", "gender": "Anh",
+    "phone_number": "1001", "phone_sms": "1001",
+    "card_id": "CARD_3344", "card_masked_number": "970000******3344",
+    "tx_type": "POS", "tx_time": "2026-12-01T14:05:00+07:00", "amount": 250000, "currency": "VND",
+    "merchant_id": "MID002", "merchant_name": "Tiki", "merchant_nation": "VN"
+  }
+]

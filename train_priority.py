@@ -140,7 +140,7 @@ def train(data_path: str, output_dir: str = "models"):
           f"{y.mean():.1%} reach / {1 - y.mean():.1%} unreach")
 
     X_train, X_test, y_train, y_test = train_test_split(
-        X, y, test_size=0.2, random_state=42, stratify=y,
+        X, y, test_size=0.2, random_state=42, stratify=y, #chia tỷ lệ các nhãn trong y giữ nguyên trong tập train và test
     )
     print(f"  Train: {len(X_train)}, Test: {len(X_test)}")
 
@@ -176,12 +176,12 @@ def train(data_path: str, output_dir: str = "models"):
         max_depth=6,
         learning_rate=0.1,
         scale_pos_weight=n_neg / n_pos,
-        min_child_weight=30,
-        subsample=0.8,
-        colsample_bytree=0.8,
+        min_child_weight=30, #trọng số cây con tối thiểu ở 1 nhánh để tách
+        subsample=0.8, #80% mẫu training đc chọn
+        colsample_bytree=0.8, #mỗi cây dùng ngẫu nhiên 80% feature
         random_state=42,
-        n_jobs=-1,
-        eval_metric="logloss",
+        n_jobs=-1, #dùng lõi CPU tối đa
+        eval_metric="logloss", #LOGLOSS ĐO CHẤT LƯỢNG MÔ HÌNH, vì đây là bài toán phân loại nhị phân
     )
     xgb.fit(X_train, y_train)
     xgb_cv = cross_val_score(xgb, X_train, y_train, cv=5, scoring="f1").mean()
