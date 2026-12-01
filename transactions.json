@@ -22,5 +22,13 @@
     "card_id": "CARD_3344", "card_masked_number": "970000******3344",
     "tx_type": "POS", "tx_time": "2026-12-01T14:05:00+07:00", "amount": 250000, "currency": "VND",
     "merchant_id": "MID002", "merchant_name": "Tiki", "merchant_nation": "VN"
+  },
+  {
+    "case_id": "CASE-R-004", "fraud_score": 0.30,
+    "name": "Phạm Thị D", "cccd": "078899001122", "gender": "Chị",
+    "phone_number": "1001", "phone_sms": "1001",
+    "card_id": "CARD_5566", "card_masked_number": "540000******5566",
+    "tx_type": "POS", "tx_time": "2026-12-01T20:15:00+07:00", "amount": 4200000, "currency": "VND",
+    "merchant_id": "MID300", "merchant_name": "Lazada", "merchant_nation": "VN"
   }
 ]

@@ -1,0 +1,62 @@
+{
+  "split": {
+    "train": 33665,
+    "val": 11222,
+    "test": 11222,
+    "fraud_test": 230,
+    "budget_per_day": 20
+  },
+  "rule_based": {
+    "pr_auc": 0.5749225234915261,
+    "roc_auc": 0.8494209227264097,
+    "precision": 0.627906976744186,
+    "recall": 0.7043478260869566,
+    "f1": 0.6639344262295082,
+    "alerts_per_day": 21.408321603711705
+  },
+  "isolation_forest": {
+    "pr_auc": 0.6701157569867529,
+    "roc_auc": 0.9806230618315297,
+    "precision": 0.5956678700361011,
+    "recall": 0.717391304347826,
+    "f1": 0.650887573964497,
+    "alerts_per_day": 22.984903427240862
+  },
+  "lightgbm": {
+    "pr_auc": 0.9651483042189434,
+    "roc_auc": 0.9988034776279981,
+    "precision": 0.8089887640449438,
+    "recall": 0.9391304347826087,
+    "f1": 0.869215291750503,
+    "alerts_per_day": 22.155123520120256,
+    "best_iteration": 359
+  },
+  "thresholds": {
+    "alert_threshold": 0.4165,
+    "review_threshold": 0.2083,
+    "note": "alert = ngưỡng xác suất ~20 cảnh báo/ngày trên validation; review = 1/2 alert. auto_trigger.py đọc 2 số này."
+  },
+  "lightgbm_per_scenario_recall": {
+    "amount_outlier": {
+      "n": 10,
+      "recall": 0.9
+    },
+    "account_takeover": {
+      "n": 80,
+      "recall": 1.0
+    },
+    "structuring": {
+      "n": 50,
+      "recall": 1.0
+    },
+    "mule_fanin": {
+      "n": 35,
+      "recall": 0.7428571428571429
+    },
+    "fanout": {
+      "n": 55,
+      "recall": 0.9272727272727272
+    }
+  },
+  "best_model": "lightgbm"
+}

@@ -1,24 +1,24 @@
-"""StreamingDialer — Controller cho pipeline streaming (sơ đồ của Hiếu).
+"""StreamingDialer — Controller cho mô hình pipeline streaming (nhận kết quả hội thoại).
 
-Khác ESLDialer (chạy kịch bản thoại qua ESL outbound). Ở mô hình streaming, hội thoại nằm hẳn trong
-pipeline của Hiếu (FreeSWITCH mod_audio_fork -> Media Adapter -> Gateway -> STT -> agent -> TTS).
-Controller chỉ còn lo 3 việc:
+Hội thoại nằm trong pipeline của bên gọi (FreeSWITCH -> STT -> agent -> TTS); Controller lo:
 
-    1. Điểm bàn giao 1 — originate: sinh call_id, POST ngữ cảnh sang agent, quay số qua ESL.
-    2. Vòng đời cuộc gọi: chờ kết quả, cúp máy (uuid_kill).
-    3. Điểm bàn giao 2 — nhận kết quả: agent POST về Flask -> ghi call_outcomes -> dialer đọc.
+    1. Điểm bàn giao 1 — originate: sinh call_id, POST ngữ cảnh sang agent, quay số (qua EslClient inject).
+    2. Vòng đời cuộc gọi: chờ kết quả, cúp máy.
+    3. Điểm bàn giao 2 — nhận kết quả: agent POST về Flask -> ghi call_outcomes -> dialer đọc ra.
 
 Lưới an toàn (vì không chắc agent luôn gọi ngược): dialer chốt theo cái nào tới trước -
 kết quả agent POST, sự kiện hangup từ ESL, hay hết call_timeout - nên case không bao giờ kẹt.
 
-Phần nghiệp vụ (orchestration, map nhãn, lưới an toàn) là hàm thuần, test được không cần gevent/DB.
-Phần chạm ESL thật (GreenswitchEsl) và DB/HTTP được tách sau protocol để inject fake khi test.
+Toàn bộ là hàm thuần, test được không cần DB/mạng: phần chạm hệ thống (ESL, DB, HTTP) tách sau
+protocol (EslClient/OutcomeStore/ContextSink) để inject fake khi test.
+
+Lưu ý: luồng gọi THẬT hiện tại đi qua API HTTP /calls của bên voicebot (xem trigger_voicebot.py),
+nên module này giữ phần orchestration nhận-kết-quả; không còn bản ESL thật (greenswitch) đi kèm.
 """
 from __future__ import annotations
 
 import json
 import logging
-import os
 import time
 from dataclasses import dataclass
 from datetime import datetime
@@ -33,8 +33,8 @@ log = logging.getLogger("streaming_dialer")
 
 # ---------------------------------------------------------------- map nhãn agent -> Outcome
 
-# Nhãn agent (Hiếu) trả về -> Outcome rule engine hiểu. Nhãn lạ / rỗng -> UNCLEAR (an toàn, ra ĐTV).
-# Hiếu đổi tên nhãn thì chỉ sửa bảng này, rule engine và DB không đụng tới.
+# Nhãn agent trả về -> Outcome rule engine hiểu. Nhãn lạ / rỗng -> UNCLEAR (an toàn, ra ĐTV).
+# Đổi tên nhãn thì chỉ sửa bảng này, rule engine và DB không đụng tới.
 AGENT_OUTCOME_MAP = {
     "verified_confirmed": Outcome.VERIFIED_CONFIRMED,
     "verified_denied": Outcome.VERIFIED_DENIED,
@@ -63,17 +63,9 @@ def map_label(label: str | None) -> Outcome:
 
 @dataclass(frozen=True)
 class StreamingDialerConfig:
-    esl_host: str = "127.0.0.1"
-    esl_port: int = 8021
-    esl_password: str = "ClueCon"
-    sip_gateway: str = "trunk"
-    voicebot_ext: str = "9999"       # extension dialplan: answer + audio_fork tới Adapter (trong container FreeSWITCH)
-    caller_id: str = "1900558868"    # khớp hotline trong campaign_rules.yaml
-    ring_timeout: int = 30
     call_timeout: int = 300          # tối đa một cuộc kể cả hội thoại
     poll_interval_s: float = 0.5     # nhịp đọc call_outcomes + kiểm tra hangup
     hangup_grace_s: float = 3.0      # KH cúp trước -> chờ thêm chừng này cho outcome POST muộn
-    agent_context_url: str = ""      # ví dụ http://agent-agent:8000/calls  (POST <url>/<call_id>/context)
 
 
 @dataclass(frozen=True)
@@ -247,81 +239,3 @@ class HttpContextSink:
                                      headers={"Content-Type": "application/json"})
         with urllib.request.urlopen(req, timeout=5) as r:
             r.read()
-
-
-class GreenswitchEsl:
-    """ESL thật qua greenswitch. CHƯA chạy ở máy dev (thiếu gevent) — cần test trên server DMZ.
-
-    Một instance xử lý MỘT cuộc tại một thời điểm (giữ 1 connection). Gọi song song -> mỗi worker một
-    instance. audio_fork do dialplan trong container FreeSWITCH bật (câu 4), dialer không gọi uuid_audio_fork;
-    dialplan phải nhét ${voicebot_call_id} vào metadata của fork để Gateway khớp luồng audio với ngữ cảnh.
-    """
-
-    _CAUSE_TO_STATUS = {
-        "NO_ANSWER": "No Answer", "ORIGINATOR_CANCEL": "No Answer", "NO_USER_RESPONSE": "No Answer",
-        "ALLOTTED_TIMEOUT": "No Answer", "USER_BUSY": "Busy", "NORMAL_CIRCUIT_CONGESTION": "Busy",
-        "CALL_REJECTED": "Busy",
-    }
-
-    def __init__(self, cfg: StreamingDialerConfig):
-        self.cfg = cfg
-        self._esl = None
-        self._state: dict = {}
-
-    def originate(self, call_id: str, phone: str, cfg: StreamingDialerConfig) -> OriginateResult:
-        from greenswitch import InboundESL
-        esl = InboundESL(cfg.esl_host, cfg.esl_port, cfg.esl_password, timeout=10)
-        esl.connect()
-        esl.send("event plain CHANNEL_HANGUP_COMPLETE")
-        state = {"hung": False, "billsec": None, "sip": None, "uuid": None}
-
-        def on_hangup(ev):
-            if state["uuid"] and ev.headers.get("Unique-ID") == state["uuid"]:
-                state["hung"] = True
-                b = ev.headers.get("variable_billsec", "")
-                state["billsec"] = float(b) if b.isdigit() else None
-                s = ev.headers.get("variable_sip_term_status", "")
-                state["sip"] = int(s) if s.isdigit() else None
-
-        esl.register_handle("CHANNEL_HANGUP_COMPLETE", on_hangup)
-        cvars = (f"origination_caller_id_number={cfg.caller_id},originate_timeout={cfg.ring_timeout},"
-                 f"ignore_early_media=true,voicebot_call_id={call_id}")
-        resp = esl.send(f"api originate {{{cvars}}}sofia/gateway/{cfg.sip_gateway}/{phone} "
-                        f"{cfg.voicebot_ext} XML default")
-        data = (getattr(resp, "data", "") or "").strip()
-        if not data or data.startswith("-ERR"):
-            cause = data.replace("-ERR", "").strip().split()[0] if data else "NO_ANSWER"
-            try:
-                esl.stop()
-            except Exception:
-                pass
-            return OriginateResult(False, status=self._CAUSE_TO_STATUS.get(cause, "Failed"))
-        uuid = data.replace("+OK ", "").strip()
-        state["uuid"] = uuid
-        self._esl, self._state = esl, state
-        return OriginateResult(True, uuid=uuid)
-
-    def is_hungup(self, uuid: str) -> tuple[bool, float | None, int | None]:
-        s = self._state
-        return s.get("hung", False), s.get("billsec"), s.get("sip")
-
-    def kill(self, uuid: str) -> None:
-        try:
-            if self._esl is not None:
-                self._esl.send(f"api uuid_kill {uuid}")
-        finally:
-            try:
-                self._esl.stop()
-            except Exception:
-                pass
-
-
-def make_streaming_dialer(svc, cfg: StreamingDialerConfig | None = None, store_conn=None):
-    """Lắp ráp dialer thật cho worker. Dùng gevent.sleep để vòng lặp nhường cho ESL xử lý sự kiện."""
-    import gevent
-    from db import connect
-    cfg = cfg or StreamingDialerConfig(agent_context_url=os.environ.get("AGENT_CONTEXT_URL", ""))
-    store_conn = store_conn or connect(os.environ.get("CALLBACK_DB_URL", ""))
-    return StreamingDialer(cfg, GreenswitchEsl(cfg), DbOutcomeStore(store_conn),
-                           HttpContextSink(cfg.agent_context_url), svc.call_context,
-                           clock=time.monotonic, sleep=gevent.sleep)
