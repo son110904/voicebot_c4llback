@@ -6,3 +6,7 @@ __pycache__/
 
 # chứa API key — KHÔNG commit
 call_voicebot.ps1
+
+# fraud_model: dữ liệu + model nặng (sinh lại được bằng pipeline); giữ metrics.json
+fraud_model/data/
+fraud_model/models/model.joblib

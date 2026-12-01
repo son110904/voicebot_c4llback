@@ -1,12 +1,7 @@
-"""Dialer: StreamingDialer (mô hình streaming của Hiếu) và ESLDialer (ESL outbound, cần gevent).
+"""Dialer: StreamingDialer — nhận kết quả hội thoại rồi dựng DialResult cho scheduler.
 
-ESLDialer import có phòng vệ: máy dev thiếu gevent vẫn dùng được StreamingDialer và chạy test.
+Luồng gọi thật đi qua API HTTP /calls của bên voicebot (xem trigger_voicebot.py / auto_trigger.py).
 """
 from .streaming_dialer import StreamingDialer, StreamingDialerConfig
 
-try:
-    from .esl_dialer import ESLDialer, ESLDialerConfig
-except ImportError:  # thiếu gevent/greenswitch (máy dev) -> ESLDialer không khả dụng, không chặn StreamingDialer
-    ESLDialer = ESLDialerConfig = None
-
-__all__ = ["StreamingDialer", "StreamingDialerConfig", "ESLDialer", "ESLDialerConfig"]
+__all__ = ["StreamingDialer", "StreamingDialerConfig"]
